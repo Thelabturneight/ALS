@@ -1895,6 +1895,10 @@ func preloadSff(filename string, sffType SffType, preloadSpr map[[2]uint16]bool)
 	headerXofs := make([]uint32, len(spriteList))
 	headerSize := make([]uint32, len(spriteList))
 	headerShofs32 := make([]int64, len(spriteList)) // only used with Version[0] == 1
+	// SFFv1: a sprite flagged "same palette as previous" must use the last palette
+	// read from the file, not the one of the previous *preloaded* sprite
+	headerPalLoc := make([]int64, len(spriteList))
+	headerSamePal := make([]bool, len(spriteList))
 	var palState sffv1PalState
 	coloredPalette := -1
 	// Find the SFFv2 palette marked as the character's colored palette
@@ -1928,6 +1932,9 @@ func preloadSff(filename string, sffType SffType, preloadSpr map[[2]uint16]bool)
 					return nil, nil, err
 				}
 				palState.update(spriteList[i], ps, xofs)
+				headerPalLoc[i] = palState.location
+				// Shared (even) states are already handled below
+				headerSamePal[i] = ps != 0 && palState.state%2 != 0
 			} else {
 				palState.location = int64(xofs - 768)
 				palState.initialLocation = palState.location
@@ -1981,6 +1988,13 @@ func preloadSff(filename string, sffType SffType, preloadSpr map[[2]uint16]bool)
 						if err != nil {
 							return nil, nil, err
 						}
+						if headerSamePal[base] {
+							if pal, err := readSffv1Palette(f, read, headerPalLoc[base]); err != nil {
+								return nil, nil, err
+							} else if pal != nil {
+								spriteList[base].Pal = pal
+							}
+						}
 						preloadRef[base] = true
 						copyPal(base)
 					} else {
@@ -2024,7 +2038,14 @@ func preloadSff(filename string, sffType SffType, preloadSpr map[[2]uint16]bool)
 							}
 							f.Seek(int64(xofs), 0) // reset pointer to sprite data
 						} else {
-							// Unique palette, keep as is
+							// Unique palette
+							if headerSamePal[i] {
+								if pal, err := readSffv1Palette(f, read, headerPalLoc[i]); err != nil {
+									return nil, nil, err
+								} else if pal != nil {
+									spriteList[i].Pal = pal
+								}
+							}
 							spriteList[i].palidx = 1
 						}
 						// Detect SFFv1 sprites that have their own entry but
