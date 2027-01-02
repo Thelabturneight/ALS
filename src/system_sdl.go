@@ -480,6 +480,10 @@ func (w *Window) pollEvents() {
 		case sdl.MouseMotionEvent:
 			touchOnMouseMotion(t)
 		case sdl.KeyboardEvent:
+			// Android back button/gesture arrives as AC_BACK; the game only treats Escape as "back".
+			if t.Keysym.Sym == sdl.K_AC_BACK {
+				t.Keysym.Sym = sdl.K_ESCAPE
+			}
 			if t.State == sdl.PRESSED {
 				OnKeyPressed(t.Keysym.Sym, t.Keysym.Mod)
 			} else if t.State == sdl.RELEASED {
